@@ -25,6 +25,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 
@@ -34,6 +35,9 @@ import dk.clanie.core.concurrent.ContextPropagator;
 import dk.clanie.core.concurrent.LocaleContextPropagator;
 import dk.clanie.core.concurrent.MdcContextPropagator;
 import dk.clanie.core.concurrent.SpringSecurityContextPropagator;
+import dk.clanie.core.translation.Translator;
+import dk.clanie.core.translation.TranslatorImpl;
+import dk.clanie.core.translation.TranslatorProvider;
 import dk.clanie.core.util.JsonService;
 import dk.clanie.core.util.LocaleProvider;
 import tools.jackson.databind.ObjectMapper;
@@ -137,6 +141,35 @@ public class ClanieCoreAutoConfiguration {
 	@ConditionalOnMissingBean
 	ContextPropagatingExecutor contextPropagatingExecutor(CompositeContextPropagator compositeContextPropagator) {
 		return new ContextPropagatingExecutor(compositeContextPropagator);
+	}
+
+
+	/**
+	 * Creates the {@link Translator}, which resolves message keys against the
+	 * application's {@link MessageSource} in the locale of the current context.
+	 * <p>
+	 * A missing key throws {@code NoSuchMessageException} unless the application
+	 * sets {@code spring.messages.use-code-as-default-message=true}, which makes
+	 * the key itself render as raw text instead. Either way, run the message-key
+	 * audit rather than relying on the runtime to tell you.
+	 */
+	@Bean
+	@ConditionalOnMissingBean(Translator.class)
+	Translator translator(MessageSource messageSource, LocaleContextPropagator localeContextPropagator) {
+		return new TranslatorImpl(messageSource, localeContextPropagator);
+	}
+
+
+	/**
+	 * Publishes the {@link Translator} to statically-constructed code.
+	 * <p>
+	 * Deliberately not lazy: the static reference must be populated before
+	 * anything that reads it, and nothing injects this bean by type.
+	 */
+	@Bean
+	@ConditionalOnMissingBean(TranslatorProvider.class)
+	TranslatorProvider translatorProvider(Translator translator) {
+		return new TranslatorProvider(translator);
 	}
 
 
